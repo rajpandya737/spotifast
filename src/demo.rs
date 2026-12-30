@@ -892,7 +892,7 @@ fn sample_lyrics() -> crate::lyrics::Lyrics {
 
 /// Invented friends for `--demo-show friends`: one listening now, long
 /// titles in two scripts, and each kind of place a song plays from.
-#[cfg(feature = "demo")]
+#[cfg(any(test, feature = "demo"))]
 fn demo_friends() -> Vec<crate::session_reads::FriendActivity> {
     let now = jiff::Timestamp::now().as_millisecond();
     let friend = |name: &str,
@@ -11432,6 +11432,115 @@ mod tests {
                 assert_eq!(app.current_track_uri(), playing);
                 app.backend.shutdown();
             }
+        }
+    }
+
+    /// Measure the actual row positions in the list, compact and grid layouts.
+    #[test]
+    fn playlist_sidebar_limits_stretch_at_both_ends_and_springs_back() {
+        for (compact, grid, height) in [
+            (false, false, 600.),
+            (true, false, 900.),
+            (false, true, 900.),
+        ] {
+            let (ctx, mut app) = accessible_app(&format!("sidebar-stretch-{compact}-{grid}"));
+            app.settings.sidebar_compact = compact;
+            app.settings.sidebar_grid = grid;
+            let mut playlists: Vec<_> = (0..60).map(playlist).collect();
+            playlists.last_mut().unwrap().name = "Last".into();
+            app.settings.sidebar_order = playlists.iter().map(|p| p.uri.clone()).collect();
+            app.library.playlists = Loadable::Loaded(playlists);
+            check_panel_stretch(
+                &ctx,
+                &mut app,
+                crate::ui::sidebar::show,
+                height,
+                ["Liked Songs", "Last"],
+            );
+            app.backend.shutdown();
+        }
+    }
+
+    #[test]
+    fn listening_activity_limits_stretch_at_both_ends_and_springs_back() {
+        let (ctx, mut app) = accessible_app("activity-stretch");
+        app.friends = Loadable::Loaded(demo_friends());
+        check_panel_stretch(
+            &ctx,
+            &mut app,
+            crate::ui::friends::side_panel,
+            280.,
+            ["Ana", "Lee"],
+        );
+        app.backend.shutdown();
+    }
+
+    fn check_panel_stretch(
+        ctx: &egui::Context,
+        app: &mut App,
+        view: fn(&mut App, &mut egui::Ui),
+        height: f32,
+        labels: [&str; 2],
+    ) {
+        use egui::{
+            MouseWheelSource::{Momentum, Trackpad},
+            TouchPhase,
+        };
+        let mut draw = |events| view_frame_sized(ctx, app, events, view, egui::vec2(1100., height));
+        let wheel = |source, phase, dy| egui::Event::MouseWheel {
+            unit: egui::MouseWheelUnit::Point,
+            delta: egui::vec2(0., dy),
+            modifiers: egui::Modifiers::NONE,
+            phase,
+            source,
+        };
+        draw(vec![]);
+        for (label, direction) in labels.into_iter().zip([1., -1.]) {
+            if direction < 0. {
+                // Move from the top to the last row and let it settle.
+                draw(vec![
+                    wheel(Trackpad, TouchPhase::Start, 0.),
+                    wheel(Trackpad, TouchPhase::Move, -10000.),
+                ]);
+                draw(vec![wheel(Trackpad, TouchPhase::End, 0.)]);
+                for _ in 0..60 {
+                    draw(vec![]);
+                }
+            }
+            let rest = sidebar_text(&draw(vec![]), label).center();
+            let mut distance =
+                |events| (sidebar_text(&draw(events), label).center().y - rest.y) * direction;
+            distance(vec![
+                egui::Event::PointerMoved(rest),
+                wheel(Trackpad, TouchPhase::Start, 0.),
+                wheel(Trackpad, TouchPhase::Move, 10. * direction),
+            ]);
+            let gentle = distance(vec![]);
+            assert!(gentle > 0. && gentle < 12., "{label} small pull: {gentle}");
+            for _ in 0..4 {
+                distance(vec![wheel(Trackpad, TouchPhase::Move, 300. * direction)]);
+                assert_eq!(distance(vec![]), 12., "{label} large pull");
+            }
+            distance(vec![wheel(Trackpad, TouchPhase::End, 0.)]);
+            for _ in 0..60 {
+                assert!((0.0..=12.0).contains(&distance(vec![])));
+            }
+            assert_eq!(distance(vec![]), 0.);
+            distance(vec![
+                wheel(Trackpad, TouchPhase::Start, 0.),
+                wheel(Trackpad, TouchPhase::Move, -12. * direction),
+            ]);
+            assert_eq!(distance(vec![]), -12., "inside the list");
+            distance(vec![wheel(Trackpad, TouchPhase::End, 0.)]);
+            distance(vec![
+                wheel(Momentum, TouchPhase::Start, 0.),
+                wheel(Momentum, TouchPhase::Move, 150. * direction),
+            ]);
+            distance(vec![wheel(Momentum, TouchPhase::End, 0.)]);
+            for _ in 0..60 {
+                assert!(distance(vec![]) <= 12., "momentum exceeded the cap");
+            }
+            assert_eq!(distance(vec![]), 0.);
         }
     }
 

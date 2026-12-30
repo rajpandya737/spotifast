@@ -508,6 +508,10 @@ Gear Lever work as well, from the update information inside it.
 
 ## Library order
 
+The Playlists sidebar leaves a little space above the first row and below
+the last. Pull past either end on a trackpad and the list stretches up to
+12 points, then springs back. The scrollbar handle keeps its size.
+
 Select **By You** under Playlists to show only playlists owned by your signed-in
 account, alongside Liked Songs. Followed playlists and collaborative playlists
 owned by someone else are hidden, including pinned ones. The selected sort still
@@ -792,7 +796,8 @@ volume for Spotifast alone.
 The people button in the top bar opens what the people you follow on Spotify
 are listening to. It takes the place of the Queue or Lyrics panel on the
 right, and they take its place in turn. While it is open it refreshes every
-15 seconds.
+15 seconds. As in Playlists, the list leaves a little space at each end
+and springs back when you release the trackpad.
 
 A blue dot on the avatar and bars in place of the time mean the person is
 listening right now. Pointing at an avatar shows a play button: click it to

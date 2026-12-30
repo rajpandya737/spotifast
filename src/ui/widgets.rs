@@ -22,6 +22,44 @@ pub const CARD_ART: f32 = CARD_WIDTH - 24.0;
 pub const CARD_GAP: f32 = 14.0;
 pub const PAGE_PADDING: f32 = 24.0;
 
+/// Leave room inside the scrollable content, even with a mouse wheel.
+pub(super) const LIST_EDGE_SPACE: f32 = 6.0;
+
+/// egui lays out the rows at the previous offset, then applies wheel input
+/// and draws the scrollbar. Limit the stretch on either side of the legal
+/// range without changing the in-range offset or the spring on release.
+pub(super) fn sidebar_scroll_area(ui: &mut Ui, salt: &str) -> egui::ScrollArea {
+    const MAX_STRETCH: f32 = 12.0;
+    let id = ui.make_persistent_id(egui::IdSalt::new(salt));
+    let mut area = egui::ScrollArea::vertical().auto_shrink([false, false]);
+    if let Some(state) = egui::scroll_area::State::load(ui.ctx(), id) {
+        let stretch = state.overscroll().y;
+        if stretch.abs() > MAX_STRETCH {
+            area = area
+                .vertical_scroll_offset(state.clamped_offset().y + stretch.signum() * MAX_STRETCH);
+        }
+    }
+    // egui shrinks the thumb to the visible fraction of the content during
+    // a bounce. Keep its usual length so grabbing it at the edge cannot
+    // change the distance from the pointer to the end of the thumb.
+    let height = ui.available_height();
+    if let Some(content) = ui.data(|data| data.get_temp::<f32>(id.with("content-height")))
+        && content > height
+        && height > 0.0
+    {
+        let scroll = &mut ui.spacing_mut().scroll;
+        scroll.handle_min_length = scroll
+            .handle_min_length
+            .max(height * height / content)
+            .min(height);
+    }
+    area
+}
+
+pub(super) fn remember_sidebar_height(ui: &Ui, output: &egui::scroll_area::ScrollAreaOutput<()>) {
+    ui.data_mut(|data| data.insert_temp(output.id.with("content-height"), output.content_size.y));
+}
+
 /// Draws an image (or a placeholder) in a square.
 pub fn cover(
     ui: &mut Ui,
@@ -4903,6 +4941,82 @@ mod tests {
             f(ui);
         });
         output.textures_delta.clear();
+    }
+
+    #[test]
+    fn sidebar_thumb_keeps_its_length_during_stretch_and_drag() {
+        use egui::{Event, MouseWheelSource, MouseWheelUnit, PointerButton, TouchPhase};
+        let ctx = egui::Context::default();
+        crate::theme::apply(&ctx, &Palette::dark());
+        let frame = |events| {
+            let mut offset = 0.;
+            let mut out = ctx.run_ui(
+                egui::RawInput {
+                    screen_rect: Some(Rect::from_min_size(egui::Pos2::ZERO, vec2(200., 300.))),
+                    events,
+                    ..Default::default()
+                },
+                |ui| {
+                    let output = sidebar_scroll_area(ui, "list")
+                        .id_salt("list")
+                        .show(ui, |ui| {
+                            ui.add_space(900.);
+                        });
+                    remember_sidebar_height(ui, &output);
+                    offset = output.state.unclamped_offset().y;
+                },
+            );
+            out.textures_delta.clear();
+            let thumb = out
+                .shapes
+                .iter()
+                .rev()
+                .find_map(|shape| match &shape.shape {
+                    egui::Shape::Rect(r) if r.rect.width() <= 8. => Some(r.rect),
+                    _ => None,
+                });
+            (offset, thumb)
+        };
+        let pointer = pos2(194., 40.);
+        frame(vec![Event::PointerMoved(pointer)]);
+        for _ in 0..15 {
+            frame(vec![]);
+        }
+        let wheel = |phase, dy| Event::MouseWheel {
+            unit: MouseWheelUnit::Point,
+            source: MouseWheelSource::Trackpad,
+            phase,
+            delta: vec2(0., dy),
+            modifiers: egui::Modifiers::NONE,
+        };
+        let (offset, thumb) = frame(vec![
+            wheel(TouchPhase::Start, 0.),
+            wheel(TouchPhase::Move, 300.),
+        ]);
+        assert!(offset < 0.);
+        assert_eq!(thumb.unwrap().height(), 100.);
+        frame(vec![wheel(TouchPhase::End, 0.)]);
+        let button = |pos, pressed| Event::PointerButton {
+            pos,
+            button: PointerButton::Primary,
+            pressed,
+            modifiers: egui::Modifiers::NONE,
+        };
+        frame(vec![button(pointer, true)]);
+        for (y, expected) in [
+            (-20., 0.),
+            (140., 300.),
+            (330., 600.),
+            (340., 600.),
+            (140., 300.),
+            (-10., 0.),
+        ] {
+            let (offset, thumb) = frame(vec![Event::PointerMoved(pos2(pointer.x, y))]);
+            assert!((offset - expected).abs() < 0.01, "at {y}: {offset}");
+            assert_eq!(thumb.unwrap().height(), 100.);
+        }
+        frame(vec![button(pos2(pointer.x, -10.), false)]);
+        assert_eq!(frame(vec![]).0, 0.);
     }
 
     #[test]

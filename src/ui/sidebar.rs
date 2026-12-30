@@ -13,6 +13,7 @@ use crate::theme::{self, Icon, Palette};
 
 const DEFAULT_ROW_HEIGHT: f32 = 60.0;
 const COMPACT_ROW_HEIGHT: f32 = 32.0;
+const SIDEBAR_LIST: &str = "sidebar-list";
 
 struct Entry {
     image: Option<String>,
@@ -1399,12 +1400,21 @@ fn contents(app: &mut App, ui: &mut egui::Ui, grid_art: Option<Rect>) {
     let context_playing = app.believed_playing();
     let current_page = app.page().clone();
 
-    crate::autoscroll::show(
+    let playlists = filter == Filter::Playlists;
+    let area = if playlists {
+        super::widgets::sidebar_scroll_area(ui, SIDEBAR_LIST)
+    } else {
+        egui::ScrollArea::vertical().auto_shrink([false, false])
+    };
+    let output = crate::autoscroll::show(
         ui,
-        "sidebar-list",
-        egui::ScrollArea::vertical().auto_shrink([false, false]),
+        SIDEBAR_LIST,
+        area,
         egui::Vec2b::new(false, true),
         |ui| {
+            if playlists {
+                ui.add_space(super::widgets::LIST_EDGE_SPACE);
+            }
             if egui::DragAndDrop::has_payload_of_type::<DragTrack>(ui.ctx())
                 || egui::DragAndDrop::has_payload_of_type::<DragAlbum>(ui.ctx())
                 || egui::DragAndDrop::has_payload_of_type::<DragEntry>(ui.ctx())
@@ -1443,6 +1453,9 @@ fn contents(app: &mut App, ui: &mut egui::Ui, grid_art: Option<Rect>) {
                     super::widgets::load_more_when_near_end(ui, app, page, true);
                 }
                 ui.add_space(grid_art.map_or(0.0, |rect| ui.max_rect().bottom() - rect.top()));
+                if playlists {
+                    ui.add_space(super::widgets::LIST_EDGE_SPACE);
+                }
                 return;
             }
 
@@ -1737,8 +1750,14 @@ fn contents(app: &mut App, ui: &mut egui::Ui, grid_art: Option<Rect>) {
             if let Some(page) = more_page {
                 super::widgets::load_more_when_near_end(ui, app, page, true);
             }
+            if playlists {
+                ui.add_space(super::widgets::LIST_EDGE_SPACE);
+            }
         },
     );
+    if playlists {
+        super::widgets::remember_sidebar_height(ui, &output);
+    }
 }
 
 const EXPANDED_ART_GAP: f32 = 10.0;
