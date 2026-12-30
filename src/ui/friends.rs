@@ -33,11 +33,10 @@ pub fn side_panel(app: &mut App, ui: &mut egui::Ui) {
         .default_size(app.settings.queue_width)
         .size_range(fit.range.clone())
         .show_separator_line(false)
-        .frame(
-            Frame::new()
-                .fill(palette.panel)
-                .inner_margin(Margin::symmetric(12, 12)),
-        );
+        .frame(Frame::new().fill(palette.panel).inner_margin(Margin {
+            bottom: 0,
+            ..Margin::same(12)
+        }));
     let response = panel.show(ui, |ui| {
         // The panel sits where the Queue would, under the same controls.
         let window_controls =
@@ -70,11 +69,12 @@ pub fn side_panel(app: &mut App, ui: &mut egui::Ui) {
         if close {
             app.actions.push(Action::ToggleFriendsPanel);
         }
-        ui.add_space(12.0);
-        egui::ScrollArea::vertical()
-            .id_salt("friends-panel-scroll")
-            .auto_shrink([false, false])
+        ui.add_space(6.0);
+        const ACTIVITY_LIST: &str = "friends-panel-scroll";
+        let output = widgets::sidebar_scroll_area(ui, ACTIVITY_LIST)
+            .id_salt(ACTIVITY_LIST)
             .show(ui, |ui| contents(app, ui));
+        widgets::remember_sidebar_height(ui, &output);
     });
     // The Listening activity panel shares the Queue panel's width, so switching
     // between the two never moves the page.
@@ -135,7 +135,11 @@ fn contents(app: &mut App, ui: &mut egui::Ui) {
         Loadable::Loaded(friends) => {
             let now = jiff::Timestamp::now();
             let mut picked = None;
-            for friend in friends {
+            ui.add_space(6.0);
+            for (i, friend) in friends.iter().enumerate() {
+                if i > 0 {
+                    ui.add_space(ROW_GAP);
+                }
                 // Lined up with the header: the title's left edge and the
                 // close button's glyph on the right.
                 let inset = Frame::new().inner_margin(Margin {
@@ -147,8 +151,8 @@ fn contents(app: &mut App, ui: &mut egui::Ui) {
                 picked = picked.or(inset
                     .show(ui, |ui| row(app, ui, &palette, friend, now))
                     .inner);
-                ui.add_space(ROW_GAP);
             }
+            ui.add_space(6.0);
             app.actions.extend(picked);
         }
     }
