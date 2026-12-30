@@ -1050,6 +1050,25 @@ fn nav_row(
     response
 }
 
+fn sort_row(app: &mut App, ui: &mut egui::Ui, filter: Filter, sort: LibrarySort) {
+    ui.add_space(4.0);
+    ui.horizontal_wrapped(|ui| {
+        sort_menu(app, ui, filter, sort);
+        if filter == Filter::Playlists {
+            // Translators: Library filter for playlists created by the signed-in user.
+            let label = gettext(app.locale, "By You");
+            let by_you = app.settings.library_by_you;
+            let response = theme::soft_button(ui, &app.palette, None, &label, by_you);
+            response.widget_info(|| {
+                egui::WidgetInfo::selected(egui::Role::Button, ui.is_enabled(), by_you, &*label)
+            });
+            if response.clicked() {
+                app.actions.push(Action::SetLibraryByYou(!by_you));
+            }
+        }
+    });
+}
+
 /// Draw Library navigation, shelf controls, search, and the visible rows.
 /// Playlist ownership and text filters are applied before ordering and pin placement.
 fn contents(app: &mut App, ui: &mut egui::Ui, grid_art: Option<Rect>) {
@@ -1091,6 +1110,7 @@ fn contents(app: &mut App, ui: &mut egui::Ui, grid_art: Option<Rect>) {
     let mut filter = ui
         .data(|data| data.get_temp::<Filter>(filter_id))
         .unwrap_or_default();
+    let previous_filter = filter;
     let show_search_id = egui::Id::unique("sidebar-show-search");
     let mut show_search = ui
         .data(|data| data.get_temp::<bool>(show_search_id))
@@ -1199,22 +1219,13 @@ fn contents(app: &mut App, ui: &mut egui::Ui, grid_art: Option<Rect>) {
         }
     });
     let sort = selected_sort(app, filter);
-    ui.add_space(4.0);
-    ui.horizontal_wrapped(|ui| {
-        sort_menu(app, ui, filter, sort);
-        if filter == Filter::Playlists {
-            // Translators: Library filter for playlists created by the signed-in user.
-            let label = gettext(locale, "By You");
-            let by_you = app.settings.library_by_you;
-            let response = theme::soft_button(ui, &palette, None, &label, by_you);
-            response.widget_info(|| {
-                egui::WidgetInfo::selected(egui::Role::Button, ui.is_enabled(), by_you, &*label)
-            });
-            if response.clicked() {
-                app.actions.push(Action::SetLibraryByYou(!by_you));
-            }
-        }
-    });
+    let playlists = filter == Filter::Playlists;
+    // Keep the shelf buttons within reach. Let the sort row move with
+    // the playlists, except while the search field is open for editing.
+    let scroll_sort = playlists && !show_search;
+    if !scroll_sort {
+        sort_row(app, ui, filter, sort);
+    }
     ui.data_mut(|data| {
         data.insert_temp(filter_id, filter);
         data.insert_temp(show_search_id, show_search);
@@ -1234,7 +1245,9 @@ fn contents(app: &mut App, ui: &mut egui::Ui, grid_art: Option<Rect>) {
             response.request_focus();
         }
     }
-    ui.add_space(6.0);
+    if !scroll_sort {
+        ui.add_space(6.0);
+    }
 
     // Make sure the selected shelf is loading.
     match filter {
@@ -1400,20 +1413,23 @@ fn contents(app: &mut App, ui: &mut egui::Ui, grid_art: Option<Rect>) {
     let context_playing = app.believed_playing();
     let current_page = app.page().clone();
 
-    let playlists = filter == Filter::Playlists;
-    let area = if playlists {
+    let mut area = if playlists {
         super::widgets::sidebar_scroll_area(ui, SIDEBAR_LIST)
     } else {
         egui::ScrollArea::vertical().auto_shrink([false, false])
     };
+    if previous_filter != filter || focus_search {
+        area = area.vertical_scroll_offset(0.0);
+    }
     let output = crate::autoscroll::show(
         ui,
         SIDEBAR_LIST,
         area,
         egui::Vec2b::new(false, true),
         |ui| {
-            if playlists {
-                ui.add_space(super::widgets::LIST_EDGE_SPACE);
+            if scroll_sort {
+                sort_row(app, ui, filter, sort);
+                ui.add_space(4.0);
             }
             if egui::DragAndDrop::has_payload_of_type::<DragTrack>(ui.ctx())
                 || egui::DragAndDrop::has_payload_of_type::<DragAlbum>(ui.ctx())
@@ -1453,9 +1469,6 @@ fn contents(app: &mut App, ui: &mut egui::Ui, grid_art: Option<Rect>) {
                     super::widgets::load_more_when_near_end(ui, app, page, true);
                 }
                 ui.add_space(grid_art.map_or(0.0, |rect| ui.max_rect().bottom() - rect.top()));
-                if playlists {
-                    ui.add_space(super::widgets::LIST_EDGE_SPACE);
-                }
                 return;
             }
 
@@ -1749,9 +1762,6 @@ fn contents(app: &mut App, ui: &mut egui::Ui, grid_art: Option<Rect>) {
             }
             if let Some(page) = more_page {
                 super::widgets::load_more_when_near_end(ui, app, page, true);
-            }
-            if playlists {
-                ui.add_space(super::widgets::LIST_EDGE_SPACE);
             }
         },
     );

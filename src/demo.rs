@@ -11507,7 +11507,8 @@ mod tests {
                     draw(vec![]);
                 }
             }
-            let rest = sidebar_text(&draw(vec![]), label).center();
+            let at_edge = draw(vec![]);
+            let rest = sidebar_text(&at_edge, label).center();
             let mut distance =
                 |events| (sidebar_text(&draw(events), label).center().y - rest.y) * direction;
             distance(vec![
@@ -11517,6 +11518,12 @@ mod tests {
             ]);
             let gentle = distance(vec![]);
             assert!(gentle > 0. && gentle < 12., "{label} small pull: {gentle}");
+            distance(vec![wheel(Trackpad, TouchPhase::Move, 10. * direction)]);
+            let second = distance(vec![]);
+            assert!(
+                second > gentle && second < 2. * gentle,
+                "{label} resisted pull: {gentle} to {second}"
+            );
             for _ in 0..4 {
                 distance(vec![wheel(Trackpad, TouchPhase::Move, 300. * direction)]);
                 assert_eq!(distance(vec![]), 12., "{label} large pull");
@@ -11541,6 +11548,21 @@ mod tests {
                 assert!(distance(vec![]) <= 12., "momentum exceeded the cap");
             }
             assert_eq!(distance(vec![]), 0.);
+            if direction > 0. {
+                draw(vec![
+                    wheel(Trackpad, TouchPhase::Start, 0.),
+                    wheel(Trackpad, TouchPhase::Move, -12.),
+                ]);
+                let scrolled = draw(vec![wheel(Trackpad, TouchPhase::End, 0.)]);
+                let movement =
+                    |text| sidebar_text(&scrolled, text).top() - sidebar_text(&at_edge, text).top();
+                if label == "Liked Songs" {
+                    assert_eq!(movement("Playlists"), 0.);
+                    assert_eq!(movement("By You"), -12.);
+                } else {
+                    assert_eq!(movement("Listening activity"), 0.);
+                }
+            }
         }
     }
 

@@ -508,9 +508,12 @@ Gear Lever work as well, from the update information inside it.
 
 ## Library order
 
-The Playlists sidebar leaves a little space above the first row and below
-the last. Pull past either end on a trackpad and the list stretches up to
-12 points, then springs back. The scrollbar handle keeps its size.
+In Playlists, the sort and **By You** buttons scroll with the list. The
+shelf buttons stay visible. Open Library search to return to the top and
+keep the search field and sort controls in reach while you type.
+
+Pull past either end on a trackpad and the list stretches up to 12 points,
+then springs back. The scrollbar handle keeps its size.
 
 Select **By You** under Playlists to show only playlists owned by your signed-in
 account, alongside Liked Songs. Followed playlists and collaborative playlists

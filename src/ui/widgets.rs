@@ -22,9 +22,6 @@ pub const CARD_ART: f32 = CARD_WIDTH - 24.0;
 pub const CARD_GAP: f32 = 14.0;
 pub const PAGE_PADDING: f32 = 24.0;
 
-/// Leave room inside the scrollable content, even with a mouse wheel.
-pub(super) const LIST_EDGE_SPACE: f32 = 6.0;
-
 /// egui lays out the rows at the previous offset, then applies wheel input
 /// and draws the scrollbar. Limit the stretch on either side of the legal
 /// range without changing the in-range offset or the spring on release.
@@ -34,6 +31,17 @@ pub(super) fn sidebar_scroll_area(ui: &mut Ui, salt: &str) -> egui::ScrollArea {
     let mut area = egui::ScrollArea::vertical().auto_shrink([false, false]);
     if let Some(state) = egui::scroll_area::State::load(ui.ctx(), id) {
         let stretch = state.overscroll().y;
+        // Ease into each stop while pulling. A reverse scroll should
+        // move the list immediately, at full speed.
+        if stretch != 0.0
+            && ui.input(|i| {
+                i.scroll_source() == Some(egui::MouseWheelSource::Trackpad)
+                    && i.smooth_scroll_delta().y * stretch < 0.0
+            })
+        {
+            let remaining = (1.0 - stretch.abs() / MAX_STRETCH).max(0.0);
+            area = area.wheel_scroll_multiplier(vec2(1.0, remaining));
+        }
         if stretch.abs() > MAX_STRETCH {
             area = area
                 .vertical_scroll_offset(state.clamped_offset().y + stretch.signum() * MAX_STRETCH);
@@ -48,6 +56,7 @@ pub(super) fn sidebar_scroll_area(ui: &mut Ui, salt: &str) -> egui::ScrollArea {
         && height > 0.0
     {
         let scroll = &mut ui.spacing_mut().scroll;
+        scroll.floating_width = scroll.bar_width;
         scroll.handle_min_length = scroll
             .handle_min_length
             .max(height * height / content)
